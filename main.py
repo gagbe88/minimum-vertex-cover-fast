@@ -1,8 +1,9 @@
 """Exact minimum vertex cover sizes for a batch of small undirected graphs.
 
 Reads the batch at /input/<id>.in and writes one integer per graph to /output/<id>.out. A graph
-is split into connected parts and each part is solved on its own: isolated vertices and leaves
-are folded away, degree two vertices are contracted into their two neighbours, and the kernel
+is split into connected parts and each part is solved on its own: isolated vertices are taken,
+every leaf is taken at once along with the exclusion of its neighbour, degree two vertices are
+contracted into their two neighbours, and the kernel
 that is left is searched with a branch and bound over maximum independent sets, pruned by a
 greedy colouring bound. The cover of a graph is its vertices outside a maximum independent set,
 so the answer is the vertex count minus the independent set size.
@@ -93,11 +94,29 @@ def reduce_part(part):
             part &= ~isolated
             continue
         if leaves:
-            # A leaf and its one neighbour: the leaf can always be taken, the neighbour cannot.
-            bit = leaves & -leaves
-            vertex = bit.bit_length() - 1
-            settled += 1
-            part &= ~(bit | (NEIGHBOURS[vertex] & part))
+            # A leaf always belongs to some maximum independent set, so every leaf can be taken
+            # at once, along with the exclusion of its one neighbour. The only exception is a
+            # K2 component, whose two leaves may not both be taken: peel one of those first.
+            twin = 0
+            walk = leaves
+            while walk:
+                bit = walk & -walk
+                walk ^= bit
+                if NEIGHBOURS[bit.bit_length() - 1] & leaves:
+                    twin |= bit
+            if twin:
+                bit = twin & -twin
+                settled += 1
+                part &= ~(bit | (NEIGHBOURS[bit.bit_length() - 1] & part))
+                continue
+            blocked = 0
+            walk = leaves
+            while walk:
+                bit = walk & -walk
+                walk ^= bit
+                blocked |= NEIGHBOURS[bit.bit_length() - 1]
+            settled += leaves.bit_count()
+            part &= ~(leaves | blocked)
             continue
         folded = False
         walk = part
