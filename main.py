@@ -131,7 +131,17 @@ def branch_and_bound(mask, adj):
             continue
         if size + limit <= best:
             continue
+        width = cand.bit_count()
+        if width <= 2:
+            # a leaf pair is either joined, and worth one, or free, worth two
+            if width == 1 or adj[(cand & -cand).bit_length() - 1] & cand:
+                if size + 1 > best:
+                    best = size + 1
+            elif size + 2 > best:
+                best = size + 2
+            continue
         order, bound = clique_cover_order(cand, adj)
+        children = []
         for i in range(len(order) - 1, -1, -1):
             if size + bound[i] <= best:
                 break
@@ -141,8 +151,11 @@ def branch_and_bound(mask, adj):
                 if size + 1 > best:
                     best = size + 1
             else:
-                stack.append((nxt, size + 1, bound[i]))
+                children.append((nxt, size + 1, bound[i]))
             cand &= ~(1 << v)
+        # last in, first out, so the most promising child is explored first
+        for child in reversed(children):
+            stack.append(child)
     return best
 
 
